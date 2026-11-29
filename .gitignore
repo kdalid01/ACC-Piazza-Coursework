@@ -1,6 +1,18 @@
+# Python virtual environment
 .venv/
+
+# Python and pytest cache files
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# SQLite databases and related files
 *.db
+*.db-*
 *.sqlite3
+*.sqlite3-*
+
+# Private environment configuration
 .env
+.env.*
+!.env.example

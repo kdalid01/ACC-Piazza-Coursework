@@ -18,7 +18,13 @@ def enable_foreign_keys(dbapi_connection, connection_record):
 
 
 # This creates a SQLite database file called piazza.db.
-DATABASE_PATH = Path(__file__).resolve().parent / "piazza.db"
+DATABASE_PATH_LOCAL = Path(__file__).resolve().parent / "piazza.db"
+
+# Database location can be configured in a different environment.
+DATABASE_PATH = Path(
+    os.environ.get("DATABASE_PATH", str(DATABASE_PATH_LOCAL))
+)
+
 DATABASE_URL = f"sqlite:///{DATABASE_PATH}"
 
 
