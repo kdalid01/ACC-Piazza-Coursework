@@ -8,7 +8,18 @@ import rules
 import pytest
 
 from security import SECRET_KEY, ALGORITHM
+from contextlib import contextmanager
 
+
+@contextmanager
+def next_db_session(override_db):
+    generator = override_db()
+
+    try:
+        yield next(generator)
+    finally:
+        generator.close()
+        
 
 def future_expiry():
     # Generate an expiry 17 days in the future.
@@ -198,7 +209,10 @@ def test_health_does_not_require_authentication(client):
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "healthy"}
+    assert response.json() == {
+        "status": "healthy",
+        "version": "1.1"
+    }
 
 
 
@@ -1063,3 +1077,228 @@ def test_business_endpoints_require_authentication(
 
     assert response.status_code == 401
 
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_author_can_delete_own_post(
+    client, auth_headers, monkeypatch, expired
+):
+    expiry = datetime.now(timezone.utc) + timedelta(days=1)
+
+    created = client.post(
+        "/posts",
+        json={
+            "title": "Post to delete",
+            "body": "Testing deletion of my own post",
+            "topics": ["Tech"],
+            "expires_at": expiry.isoformat()
+        },
+        headers=auth_headers
+    )
+
+    assert created.status_code == 201
+    post_id = created.json()["id"]
+
+    # Move the application clock forward if testing expiry.
+    if expired:
+        monkeypatch.setattr(
+            rules, "utcnow", lambda: expiry
+        )
+
+    before = client.get(
+        f"/posts/{post_id}",
+        headers=auth_headers
+    )
+
+    assert before.status_code == 200
+    assert before.json()["status"] == (
+        "Expired" if expired else "Live"
+    )
+
+    deleted = client.delete(
+        f"/posts/{post_id}",
+        headers=auth_headers
+    )
+
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+
+    # Confirm that the post no longer exists.
+    retrieved = client.get(
+        f"/posts/{post_id}",
+        headers=auth_headers
+    )
+
+    assert retrieved.status_code == 404
+
+
+def test_user_cannot_delete_another_users_post(
+    client, auth_headers
+):
+    created = client.post(
+        "/posts",
+        json={
+            "title": "Protected post",
+            "body": "Only the author can delete this post",
+            "topics": ["Tech"],
+            "expires_at": future_expiry()
+        },
+        headers=auth_headers
+    )
+
+    assert created.status_code == 201
+    post_id = created.json()["id"]
+
+    # Authenticate as a different user.
+    nick_headers = register_second_user(client)
+
+    deleted = client.delete(
+        f"/posts/{post_id}",
+        headers=nick_headers
+    )
+
+    assert deleted.status_code == 403
+
+    # Confirm that the original post remains unchanged.
+    retrieved = client.get(
+        f"/posts/{post_id}",
+        headers=auth_headers
+    )
+
+    assert retrieved.status_code == 200
+    assert retrieved.json() == created.json()
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Bearer invalid-token"}
+    ]
+)
+def test_delete_requires_valid_authentication(
+    client, auth_headers, headers
+):
+    created = client.post(
+        "/posts",
+        json={
+            "title": "Protected post",
+            "body": "Authentication is required",
+            "topics": ["Tech"],
+            "expires_at": future_expiry()
+        },
+        headers=auth_headers
+    )
+
+    assert created.status_code == 201
+    post_id = created.json()["id"]
+
+    response = client.delete(
+        f"/posts/{post_id}",
+        headers=headers
+    )
+
+    assert response.status_code == 401
+
+    # Confirm the failed request did not delete the post.
+    retrieved = client.get(
+        f"/posts/{post_id}",
+        headers=auth_headers
+    )
+
+    assert retrieved.status_code == 200
+    assert retrieved.json() == created.json()
+
+
+def test_delete_post_removes_associated_records(
+    client, auth_headers
+):
+    created = client.post(
+        "/posts",
+        json={
+            "title": "Post to delete",
+            "body": "Testing related record deletion",
+            "topics": ["Tech"],
+            "expires_at": future_expiry()
+        },
+        headers=auth_headers
+    )
+
+    assert created.status_code == 201
+    post_id = created.json()["id"]
+
+    nick_headers = register_second_user(client)
+
+    # Create another post belonging to the same topic.
+    other = client.post(
+        "/posts",
+        json={
+            "title": "Post to keep",
+            "body": "This post must not be deleted",
+            "topics": ["Tech"],
+            "expires_at": future_expiry()
+        },
+        headers=nick_headers
+    )
+
+    assert other.status_code == 201
+    other_id = other.json()["id"]
+
+    # Another user likes the first post.
+    reaction = client.put(
+        f"/posts/{post_id}/reaction",
+        json={"value": "like"},
+        headers=nick_headers
+    )
+
+    assert reaction.status_code == 200
+
+    # Another user comments on the first post.
+    comment = client.post(
+        f"/posts/{post_id}/comments",
+        json={"body": "Testing comment deletion"},
+        headers=nick_headers
+    )
+
+    assert comment.status_code == 201
+
+    # The author deletes the first post.
+    deleted = client.delete(
+        f"/posts/{post_id}",
+        headers=auth_headers
+    )
+
+    assert deleted.status_code == 204
+
+    # Inspect the temporary database directly.
+    override_db = client.app.dependency_overrides[get_db]
+
+    with next_db_session(override_db) as db:
+        assert db.get(models.Post, post_id) is None
+
+        assert db.query(models.Comment).filter(
+            models.Comment.post_id == post_id
+        ).count() == 0
+
+        assert db.query(models.Reaction).filter(
+            models.Reaction.post_id == post_id
+        ).count() == 0
+
+        assert db.query(models.post_topics).filter(
+            models.post_topics.c.post_id == post_id
+        ).count() == 0
+
+        # Users and shared topic must remain.
+        assert db.query(models.User).count() == 2
+
+        assert db.query(models.Topic).filter(
+            models.Topic.name == "Tech"
+        ).count() == 1
+
+    # Confirm the other post was not affected.
+    remaining = client.get(
+        f"/posts/{other_id}",
+        headers=nick_headers
+    )
+
+    assert remaining.status_code == 200
+    assert remaining.json() == other.json()

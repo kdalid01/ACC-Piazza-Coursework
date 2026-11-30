@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from sqlalchemy.orm import Session
 
 import models
@@ -24,10 +24,10 @@ def create_app(db_engine=engine):
     app.include_router(auth.router, prefix="/auth")
 
     
-    # Check whether the API is running.
+    # Check whether the API is running and return its version.
     @app.get("/health")
     def health():
-        return {"status": "healthy"}
+        return {"status": "healthy", "version": "1.1"}
 
 
     # Retrieve posts, optionally filtering by topic.
@@ -156,6 +156,43 @@ def create_app(db_engine=engine):
         return post
 
         
+    
+    # Allow authors to delete their own posts.
+    @app.delete("/posts/{post_id}", status_code=204)
+    def delete_post(
+        post_id: int,
+        db: Session = Depends(get_db),
+        # Reuse existing authentication dependency: 
+        # it validates the JWT, identifies the user and rejects invalid authentication.
+        current_user: models.User = Depends(get_current_user)
+    ):
+        # 1. Find the requested post.
+        post = db.query(models.Post).filter(
+            models.Post.id == post_id
+        ).first()
+
+        if post is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Post not found"
+            )
+
+        # 2. Only the author can delete the post - authorisation 
+        # decision is based on the authenticated user.
+        if post.author_id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="You can only delete your own posts"
+            )
+
+        # 3. Delete the post and its associated records.
+        db.delete(post)
+        db.commit()
+
+        # 4. Confirm successful deletion.
+        return Response(status_code=204)
+
+
     # Create or update the current user's reaction to a post.
     @app.put("/posts/{post_id}/reaction")
     def react_to_post(

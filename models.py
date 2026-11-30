@@ -119,11 +119,21 @@ class Post(Base):
         )
     
 
-    # All reactions associated with this post.
-    reactions = relationship("Reaction", back_populates="post")
+        # All reactions associated with this post.
+    # Delete the reactions when their parent post is deleted.
+    reactions = relationship(
+        "Reaction",
+        back_populates="post",
+        cascade="all, delete-orphan"
+    )
 
     # One post can have many comments.
-    comments = relationship("Comment", back_populates="post")
+    # Delete the comments when their parent post is deleted.
+    comments = relationship(
+        "Comment",
+        back_populates="post",
+        cascade="all, delete-orphan"
+    )
 
     # Calculate the number of likes.
     @property

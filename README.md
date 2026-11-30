@@ -2,7 +2,7 @@
 
 The Piazza application is a backend discussion platform developed as part of the Advanced Cloud Computing coursework.
 
-Users can register, log in, create posts, react to other users' posts and leave comments. Posts can belong to different topics and have an expiry time. The application also identifies the most-active live post in each topic.
+Users can register, log in, create posts, react to other users' posts and leave comments. Authors can delete their own posts at any time. Associated comments and reactions are also deleted. Users cannot delete posts belonging to another author. Posts can belong to different topics and have an expiry time. The application also identifies the most-active live post in each topic.
 
 ## Technologies
 
@@ -205,6 +205,13 @@ Result: 48 passed, 1 warning in 9.95 seconds.
 
 Information about the test cases and expected results is recorded in [test_matrix.md](test_matrix.md).
 
+I added new tests API integration tests after the functionality update for the version 1.1 of the Piazza app: 
+
+Test category	| Version 1.0	| Version 1.1
+Unit tests |	8	| 8
+API integration tests |	40 |	46
+Total	| 48 |	54
+
 ## Docker and GCP VM Deployment
 
 I containerised Piazza using the official `python:3.14-slim` base image and the dependencies listed in `requirements.txt`.
@@ -337,6 +344,8 @@ I tested the following endpoints from my computer on 29 November 2026:
 | POST /auth/login | 200 OK |
 | POST /posts | 201 Created |
 | GET /posts/{post_id} | 200 OK |
+| DELETE /posts/{post_id} | 204 |
+
 
 I checked that the retrieved post matched the post I had created.
 
@@ -423,7 +432,10 @@ Successfully tested the deployed API using Swagger from my computer.
 
 ### Milestone 5 – Kubernetes
 
-To do.
+Test category |	Version 1.0 |	Version 1.1
+Unit tests	| 8	| 8
+API integration tests |	40	| 47
+Total	| 48	| 55
 
 ## Limitations
 

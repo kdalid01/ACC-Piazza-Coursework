@@ -115,6 +115,17 @@ I have also prepared two further unit tests to check application rules directly,
 |Counting likes and dislikes, including when a reaction changes|`test_reaction_counts`|Counts are recalculated correctly|
 |Converting SQLite timestamps and timezone offsets to UTC|`test_as_utc_conversion`|Correct UTC timestamps|
 
+### Version 1.1 — Additional post deletion tests
+
+| Test | Expected result |
+|---|---|
+| Author deletes a live post | 204, post removed |
+| Author deletes an expired post | 204, post removed |
+| Another user attempts deletion | 403, post unchanged |
+| Deletion without authentication | 401, post unchanged |
+| Deletion with invalid JWT | 401, post unchanged |
+| Delete post with associated records | Comments, reactions and post-topic associations removed; users, topics and unrelated posts retained |
+
 ### Database persistence
 
 |What is being tested|Test function|Expected result|

@@ -310,9 +310,24 @@ Although I checked that the database was stored in the mounted volume, I have no
 
 **Milestone 4 — Docker Containerisation:** Successfully built and published version 1.0 of the Piazza Docker image, deployed it on the GCP VM and tested the API from my computer.
 
+
+### 30 November 2026 — Application update (version 1.1)
+
+- Added the application version to the health endpoint to verify the Kubernetes update.
+- Added a DELETE endpoint allowing authenticated users to delete their own live or expired posts.
+- Added an ownership check to prevent users from deleting other users' posts.
+- Configured SQLAlchemy cascade deletion to remove associated comments and reactions.
+- Added seven API tests covering deletion, authentication, authorisation and related database records.
+- Updated the README and test_matrix.
+
+**Testing:** Ran `python -m pytest -v` — all passed successfuly.
+
+**Design decision:** Authors can delete their posts even after expiry. The changes did not require a database schema migration, allowing the updated application to use the existing database.
+
+**AI assistance:** Used ChatGPT to help understand ORM cascade deletion and help with debuging additional API tests.
+
+
 **Next steps:**
 
-- Milestone 5 — Kubernetes deployment.
-- Test data persistence after Pod replacement.
 - Publish and deploy a new version of the application.
 
