@@ -223,6 +223,96 @@ The persistence test checks that data survives restarting the application while 
 
 **Milestone 3 — Automated Testing:** Completed the TC01–TC20 scenario, additional API tests and unit tests. All 48 tests passed.
 
+---
+
+## Milestone 4 — Docker Containerisation and GCP VM
+
+### 29 November 2026 - Preparing the Application for Docker
+
+- Updated `database.py` to allow the database location to be configured using the `DATABASE_PATH` environment variable, while keeping the original database location for local development.
+- Created `.env.example` to document the required environment variables without including real secrets.
+- Updated `.gitignore` to exclude private configuration files, database files and temporary files.
+- Created `.dockerignore` to exclude unnecessary and sensitive files from the Docker build context.
+- Created a Dockerfile based on the Week 6 lab example, adapting it to include the different Python files and authentication router used in Piazza.
+- Used the Python 3.14 slim image instead of Python 3.12 from the lab example, as I had developed and tested my application using Python 3.14.8.
+
+**Testing:** `python -m pytest -v` — 48 passed, 1 warning in 9.95 seconds.
+
+All existing tests still passed after changing the database configuration.
+
+### 29 November 2026 — Building and Publishing the Docker Image
+
+- Committed and pushed the Docker configuration and database changes to GitHub.
+- Reused the `lab-5` GCP VM from the module labs.
+- Cloned my coursework repository onto the VM.
+- Built the Docker image using the Dockerfile and the dependencies in `requirements.txt`.
+- Published the image to Docker Hub using the version tag `1.0`.
+- Recorded the source commit SHA, image ID and registry digest.
+
+**Build command:** `docker build -t kdalid01/piazza:1.0 .`
+
+**Build result:** All nine Dockerfile instructions completed successfully.
+
+**Docker Hub image:** `kdalid01/piazza:1.0`
+
+**Registry digest:**
+
+`sha256:adc4a89aa06116e913b09763d9f268c7f3060133efef6d5915eb90f5fb359fda`
+
+**Problem encountered:** I misspelled director name when saving the Docker push output with `tee`. Although the image was successfully published, the evidence was not saved. I repeated the push using the correct directory and checked that both attempts returned the same registry digest. This helped me understand how Linux pipelines and exit statuses work.
+
+### 29 November 2026 — Running Piazza on the GCP VM
+
+- Created a private `.env` file and generated a JWT secret on the VM.
+- Created a Docker named volume called `piazza-data` and mounted it at `/data` inside the container.
+- Pulled the published image from Docker Hub and checked its registry digest.
+- Started the Piazza container using the environment configuration and named volume.
+- Mapped port 80 on the VM to port 8000 inside the container, following the Week 6 lab example.
+- Checked that the container was running and that the SQLite database had been created inside the mounted directory.
+- Tested the health endpoint from the VM and received HTTP 200 OK.
+
+### 29 November 2026 — External API Testing
+
+Tested the application from my computer using Swagger and the external IP address of the GCP VM.
+
+| Request | Result |
+|---|---|
+| GET /health | 200 OK |
+| POST /auth/register | 201 Created |
+| POST /auth/login | 200 OK |
+| POST /posts | 201 Created |
+| GET /posts/{post_id} | 200 OK |
+
+I successfully registered a user, logged in, created a post and retrieved it. I checked that the retrieved post matched the original post. This confirmed that the application works inside Docker and can store and retrieve data using the mounted SQLite database.
+
+### 30 November 2026 — Documentation
+
+- Updated `README.md` with the instructions for building, publishing and running the Docker image.
+- Documented the environment configuration, named volume, image version, registry digest and deployment testing.
+- Collected the containerisation and VM deployment evidence for the coursework report.
+
+**Limitations:**
+
+Although I checked that the database was stored in the mounted volume, I have not yet tested whether records survive container replacement. This will be tested in the next stage.
+
+**Collected evidence:**
+
+- EV05 — Docker image build.
+- EV06 — Docker Hub image and registry digest.
+- EV07 — Running container and persistent storage.
+- EV08 — External API verification.
+
+**Related commit:**
+
+[Docker configuration and database changes – 3cc47e8](https://github.com/kdalid01/ACC-Piazza-Coursework/commit/3cc47e84bd7c28eae8711e943a62d191d34de2df)
+
+**Sources:** Piazza coursework specification, Week 5–6 labs and the Docker Hub tutorial. I used ChatGPT to help understand Docker images, containers, and organise evidence for the report.
+
+**Milestone 4 — Docker Containerisation:** Successfully built and published version 1.0 of the Piazza Docker image, deployed it on the GCP VM and tested the API from my computer.
+
 **Next steps:**
 
-- Milestone 4 — Docker containerisation.
+- Milestone 5 — Kubernetes deployment.
+- Test data persistence after Pod replacement.
+- Publish and deploy a new version of the application.
+

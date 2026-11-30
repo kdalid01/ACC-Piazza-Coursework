@@ -6,7 +6,7 @@ Users can register, log in, create posts, react to other users' posts and leave 
 
 ## Technologies
 
-- Python
+- Python 3.14
 - FastAPI – for building the REST API
 - SQLAlchemy – for working with the database
 - SQLite – for storing users, posts, topics, reactions and comments
@@ -15,31 +15,34 @@ Users can register, log in, create posts, react to other users' posts and leave 
 - Argon2 – for password hashing
 - pytest – for automated testing
 - FastAPI TestClient – for testing API requests
+- Docker – for containerising the application
+- Docker Hub – for storing versioned Docker images
+- Google Cloud Platform – for deploying the application on a VM
 
 ## Local Setup
 
 ### 1. Clone the repository
 
-```
+```bash
 git clone https://github.com/kdalid01/ACC-Piazza-Coursework.git
 cd ACC-Piazza-Coursework
 ```
 
 ### 2. Create a virtual environment
 
-```
+```powershell
 python -m venv .venv
 ```
 
 Activate it on Windows PowerShell:
 
-```
+```powershell
 .venv\Scripts\Activate.ps1
 ```
 
 ### 3. Install dependencies
 
-```
+```powershell
 python -m pip install -r requirements.txt
 ```
 
@@ -49,37 +52,39 @@ The application needs a `JWT_SECRET` environment variable to sign and verify aut
 
 Generate a random secret using Python:
 
-```
+```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 Set the environment variable in PowerShell, replacing the example with the generated value:
 
-```
+```powershell
 $env:JWT_SECRET = "paste-your-generated-secret-here"
 ```
 
-Use the same secret when restarting the application so previously issued tokens can still be verified until they expire. Keep the secret secure - do not commit it or `.env` files to GitHub.
+The secret must be at least 32 characters long.
+
+Use the same secret when restarting the application so previously issued tokens can still be verified until they expire. Keep the secret secure - do not commit it or private `.env` files to GitHub.
 
 ## Run the API
 
 From the project folder, with the virtual environment activated and `JWT_SECRET` configured:
 
-```
+```powershell
 python -m uvicorn main:app --reload
 ```
 
 API documentation:
 
-[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+http://127.0.0.1:8000/docs
 
 Health endpoint:
 
-[http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+http://127.0.0.1:8000/health
 
 The health endpoint returns:
 
-```
+```json
 {
   "status": "healthy"
 }
@@ -93,7 +98,7 @@ The application uses Argon2 to hash passwords before storing them in SQLite. Pas
 
 After logging in, users receive a JWT access token, which expires after 30 minutes. Protected requests must include the token in the Authorization header:
 
-```
+```text
 Authorization: Bearer <access_token>
 ```
 
@@ -101,17 +106,18 @@ The API documentation at `/docs` can be used to try the endpoints. Register a us
 
 ## API Endpoints
 
-|Method|Endpoint|Description|
+| Method | Endpoint | Description |
 |---|---|---|
-|GET|`/health`|Check that the API is running|
-|POST|`/auth/register`|Register a user|
-|POST|`/auth/login`|Log in and receive a JWT|
-|GET|`/posts`|Browse posts, optionally filtering by topic and status|
-|GET|`/posts/{post_id}`|Retrieve a post|
-|POST|`/posts`|Create a post|
-|PUT|`/posts/{post_id}/reaction`|Like or dislike a post|
-|POST|`/posts/{post_id}/comments`|Add a comment|
-|GET|`/topics/{topic}/most-active`|Find the most-active live post in a topic|
+| GET | `/health` | Check that the API is running |
+| POST | `/auth/register` | Register a user |
+| POST | `/auth/login` | Log in and receive a JWT |
+| GET | `/posts` | Browse posts, optionally filtering by topic and status |
+| GET | `/posts/{post_id}` | Retrieve a post |
+| POST | `/posts` | Create a post |
+| PUT | `/posts/{post_id}/reaction` | Like or dislike a post |
+| POST | `/posts/{post_id}/comments` | Add a comment |
+| GET | `/topics/{topic}/most-active` | Find the most-active live post in a topic |
+
 The supported topics are Politics, Health, Sport and Tech. A post can belong to more than one topic.
 
 Posts must have a title, body, at least one topic and a future expiry timestamp with timezone information.
@@ -126,9 +132,12 @@ The most-active post is selected using the total number of likes and dislikes. I
 
 ## Database
 
-The application uses SQLAlchemy with a local SQLite database stored in `piazza.db`.
+The application uses SQLAlchemy with SQLite. For local development, the database is stored in `piazza.db` by default.
+
+The database location can be changed using the `DATABASE_PATH` environment variable. This allows the same application to run locally or in a Docker container without changing the source code.
 
 The database contains models for:
+
 - Users
 - Posts
 - Topics
@@ -137,7 +146,7 @@ The database contains models for:
 
 Posts and topics have a many-to-many relationship.
 
-I included a uniqueness constraint in reaction model to ensure that each user can only have one reaction to each post. I also enabled foreign-key checks in SQLite to make sure the relationships between the tables are valid.
+I included a uniqueness constraint in the reaction model to ensure that each user can only have one reaction to each post. I also enabled foreign-key checks in SQLite to make sure the relationships between the tables are valid.
 
 I added the database file to `.gitignore` because it contains local data and should not be uploaded to GitHub.
 
@@ -151,42 +160,198 @@ The API tests check successful and rejected requests, covering authentication, p
 
 The coursework's TC01–TC20 scenario is covered by a separate integration test.
 
+Make sure the virtual environment is activated and `JWT_SECRET` is configured before running the tests.
+
 ### Run all tests
 
-```
+```powershell
 python -m pytest -v
 ```
 
 ### Run the unit tests
 
-```
+```powershell
 python -m pytest tests/test_rules.py -v
 ```
 
 ### Run the API tests
 
-```
+```powershell
 python -m pytest tests/test_api.py tests/test_piazza_scenario.py -v
 ```
 
 ### Run the coursework scenario
 
-```
+```powershell
 python -m pytest tests/test_piazza_scenario.py -v
 ```
 
 ### Test results
 
-Final test run: **24 November 2026**
+Milestone 3 test run: **24 November 2026**
 
-|Test group|Passed|Failed|Skipped|
-|---|---|---|---|
-|Unit tests|8|0|0|
-|API tests|39|0|0|
-|Coursework scenario|1|0|0|
-|**Total**|**48**|**0**|**0**|
+| Test group | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Unit tests | 8 | 0 | 0 |
+| API tests | 39 | 0 | 0 |
+| Coursework scenario | 1 | 0 | 0 |
+| **Total** | **48** | **0** | **0** |
 
-All 48 tests passed. The full suite completed in 10.18 seconds. Information about the test cases and expected results are recorded in [test-matrix.md](test-matrix.md).
+All 48 tests passed. The full suite completed in 10.18 seconds.
+
+I ran all the tests again on 29 November 2026 after making the database location configurable for Docker.
+
+Result: 48 passed, 1 warning in 9.95 seconds.
+
+Information about the test cases and expected results is recorded in [test_matrix.md](test_matrix.md).
+
+## Docker and GCP VM Deployment
+
+I containerised Piazza using the official `python:3.14-slim` base image and the dependencies listed in `requirements.txt`.
+
+The `.dockerignore` file excludes local database files, private configuration, virtual environments and other unnecessary files from the build context.
+
+I built and ran the image on the existing `lab-5` GCP VM used in the module labs.
+
+### 1. Build the image
+
+The following commands are run from the project directory on a Linux VM with Docker installed.
+
+```bash
+docker build -t kdalid01/piazza:1.0 .
+docker images kdalid01/piazza
+```
+
+### 2. Publish to Docker Hub
+
+To publish the image using the repository owner's Docker Hub account:
+
+```bash
+docker login -u kdalid01
+docker push kdalid01/piazza:1.0
+```
+
+Docker Hub repository:
+
+https://hub.docker.com/r/kdalid01/piazza
+
+Image: `kdalid01/piazza:1.0`
+
+Registry digest:
+
+```text
+sha256:adc4a89aa06116e913b09763d9f268c7f3060133efef6d5915eb90f5fb359fda
+```
+
+Source commit:
+
+```text
+3cc47e84bd7c28eae8711e943a62d191d34de2df
+```
+
+### 3. Configure the environment
+
+The `.env.example` file contains placeholders for the runtime configuration.
+
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET` | Secret used for signing and verifying JWTs |
+| `DATABASE_PATH` | SQLite database location |
+
+On the VM, create a private `.env` file if one does not already exist:
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+Generate and save the JWT secret and database location:
+
+```bash
+JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+printf 'JWT_SECRET=%s\nDATABASE_PATH=/data/piazza.db\n' "$JWT_SECRET" > .env
+unset JWT_SECRET
+```
+
+Keep the same `.env` file when replacing the container. The real secret is not included in the Docker image or Git repository.
+
+### 4. Pull and run the image
+
+```bash
+docker pull kdalid01/piazza:1.0
+```
+
+Check the registry digest:
+
+```bash
+docker image inspect kdalid01/piazza:1.0 --format '{{json .RepoDigests}}'
+```
+
+Create a named volume for the SQLite database:
+
+```bash
+docker volume create piazza-data
+```
+
+Run the container:
+
+```bash
+docker run -d --name piazza -p 80:8000 --env-file .env --mount type=volume,source=piazza-data,target=/data kdalid01/piazza:1.0
+```
+
+The database is stored at `/data/piazza.db` inside the mounted volume. This means the database is stored separately from the container and is not deleted when the container is removed.
+
+Port 80 on the VM is mapped to port 8000 inside the container.
+
+### 5. Verify the deployment
+
+Check that the container is running and the volume is mounted:
+
+```bash
+docker ps
+docker logs piazza
+docker inspect piazza --format '{{json .Mounts}}'
+docker inspect piazza --format '{{.Config.Image}} {{.Image}}'
+```
+
+Test the health endpoint from the VM:
+
+```bash
+curl -i http://127.0.0.1/health
+```
+
+To access Swagger from an external computer, use the VM's current external IP address:
+
+```text
+http://<VM_EXTERNAL_IP>/docs
+```
+
+The GCP firewall must allow HTTP traffic from the testing client.
+
+I tested the following endpoints from my computer on 29 November 2026:
+
+| Request | Result |
+|---|---|
+| GET /health | 200 OK |
+| POST /auth/register | 201 Created |
+| POST /auth/login | 200 OK |
+| POST /posts | 201 Created |
+| GET /posts/{post_id} | 200 OK |
+
+I checked that the retrieved post matched the post I had created.
+
+### 6. Stop and remove the container
+
+```bash
+docker stop piazza
+docker rm piazza
+```
+
+The container can be recreated using the same `docker run` command, `.env` file and named volume.
+
+Do not remove the `piazza-data` volume unless the stored data is no longer needed.
+
+Stop the VM through the GCP Console when it is not in use to avoid unnecessary compute charges.
 
 ## Project Structure
 
@@ -200,10 +365,13 @@ ACC-Piazza-Coursework/
 │   ├── test_api.py
 │   ├── test_piazza_scenario.py
 │   └── test_rules.py
+├── .dockerignore
+├── .env.example
 ├── .gitignore
 ├── application.py
 ├── database.py
 ├── development-log.md
+├── Dockerfile
 ├── main.py
 ├── models.py
 ├── README.md
@@ -212,7 +380,7 @@ ACC-Piazza-Coursework/
 ├── schemas.py
 ├── security.py
 ├── seed.py
-└── test-matrix.md
+└── test_matrix.md
 ```
 
 - `main.py` – starts the FastAPI application.
@@ -225,8 +393,11 @@ ACC-Piazza-Coursework/
 - `routers/auth.py` – contains registration and login endpoints.
 - `seed.py` – adds sample data to the database.
 - `tests/` – contains the fixtures, unit tests, API tests and TC01–TC20 coursework scenario.
-- `test-matrix.md` – shows which coursework requirements are covered by my tests.
+- `test_matrix.md` – shows which coursework requirements are covered by my tests.
 - `development-log.md` – records my progress, problems and fixes.
+- `Dockerfile` – contains instructions for building the application image.
+- `.dockerignore` – excludes unnecessary and private files from the Docker build.
+- `.env.example` – provides an example of the required runtime configuration.
 
 ## Development Status
 
@@ -240,22 +411,28 @@ Implemented the database models, API endpoints, authentication, input validation
 
 ### Milestone 3 – Automated Testing
 
-Completed the TC01–TC20 integration scenario, additional API tests and direct unit tests. 
+Completed the TC01–TC20 integration scenario, additional API tests and direct unit tests.
+
 All 48 tests passed on 24 November 2026.
 
 ### Milestone 4 – Docker and GCP VM
 
-Not yet completed.
+Containerised the application, published version 1.0 to Docker Hub and deployed it on the GCP VM with persistent SQLite storage.
+
+Successfully tested the deployed API using Swagger from my computer.
 
 ### Milestone 5 – Kubernetes
 
-Not yet completed.
+To do.
 
 ## Limitations
 
-The automated tests use a local SQLite database and do not demonstrate that the application works in Docker or Kubernetes. This will be tested during deployment at later stages.
+The automated tests use temporary SQLite databases. I tested the Docker deployment separately on the GCP VM.
 
 The persistence test checks application restarts using the same database file, but does not test recovery from database or storage failure.
+Persistence through Pod replacement will be tested in Milestone 5.
+
+The VM deployment uses HTTP for learning purposes. A production deployment would require HTTPS to protect credentials and authentication tokens.
 
 ## Development Log
 
