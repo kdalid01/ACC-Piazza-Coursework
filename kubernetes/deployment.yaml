@@ -1,0 +1,61 @@
+# Application deployment file
+
+#A Deployment tells Kubernetes:
+- Which Docker image to run.
+- How many copies of the application to maintain.
+- Which environment variables to provide.
+- Which storage to attach.
+- How to replace the application during an update.
+- If a Pod is deleted, the Deployment automatically works to create a replacement.
+
+
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: piazza
+
+spec:
+  replicas: 1
+
+# tells Kubernetes to terminate the old Pods before creating the new Pods during a Deployment update.
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: piazza
+
+  template:
+    metadata:
+      labels:
+        app: piazza
+
+    spec:
+      # uses the Docker image built earlier:
+        containers:
+        - name: piazza
+          image: kdalid01/piazza:1.0
+
+          # application runs on port 8000 (Dockerfile)
+          ports:
+            - containerPort: 8000
+
+          # load environment variables from two resources:
+          envFrom:
+            - configMapRef:
+                name: piazza-config
+            - secretRef:
+                name: piazza-secret
+          
+          # persistent storage - internal volume name:
+          volumeMounts:
+            - name: piazza-storage
+              mountPath: /data
+
+      # PersistentVolumeClaim
+      volumes:
+        - name: piazza-storage
+          persistentVolumeClaim:
+            claimName: piazza-data

@@ -1,0 +1,11 @@
+# Database configuration file
+
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: piazza-config
+
+data:
+  DATABASE_PATH: "/data/piazza.db"

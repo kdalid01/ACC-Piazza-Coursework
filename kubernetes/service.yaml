@@ -1,0 +1,25 @@
+# External network access file
+
+
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: piazza-service
+
+# Request an external cloud load balancer
+spec:
+  type: LoadBalancer
+
+  # Find the matching application Pods
+  selector:
+    app: piazza
+
+  ports:
+    - name: http
+      protocol: TCP
+      # External HTTP port
+      port: 80
+      #	Application port inside the container
+      targetPort: 8000
