@@ -18,6 +18,7 @@ Users can register, log in, create posts, react to other users' posts and leave 
 - Docker – for containerising the application
 - Docker Hub – for storing versioned Docker images
 - Google Cloud Platform – for deploying the application on a VM
+- Kubernetes and Google Kubernetes Engine (GKE) – for deploying and managing the containerised application
 
 ## Local Setup
 
@@ -82,11 +83,12 @@ Health endpoint:
 
 http://127.0.0.1:8000/health
 
-The health endpoint returns:
+The health endpoint in version 1.1 returns:
 
 ```json
 {
-  "status": "healthy"
+  "status": "healthy",
+  "version": "1.1"
 }
 ```
 
@@ -114,6 +116,7 @@ The API documentation at `/docs` can be used to try the endpoints. Register a us
 | GET | `/posts` | Browse posts, optionally filtering by topic and status |
 | GET | `/posts/{post_id}` | Retrieve a post |
 | POST | `/posts` | Create a post |
+| DELETE | `/posts/{post_id}` | Delete own post |
 | PUT | `/posts/{post_id}/reaction` | Like or dislike a post |
 | POST | `/posts/{post_id}/comments` | Add a comment |
 | GET | `/topics/{topic}/most-active` | Find the most-active live post in a topic |
@@ -344,8 +347,6 @@ I tested the following endpoints from my computer on 29 November 2026:
 | POST /auth/login | 200 OK |
 | POST /posts | 201 Created |
 | GET /posts/{post_id} | 200 OK |
-| DELETE /posts/{post_id} | 204 |
-
 
 I checked that the retrieved post matched the post I had created.
 
@@ -366,6 +367,11 @@ Stop the VM through the GCP Console when it is not in use to avoid unnecessary c
 
 ```text
 ACC-Piazza-Coursework/
+├── kubernetes/
+│   ├── configmap.yaml
+│   ├── deployment.yaml
+│   ├── pvc.yaml
+│   └── service.yaml
 ├── routers/
 │   ├── __init__.py
 │   └── auth.py
@@ -404,6 +410,7 @@ ACC-Piazza-Coursework/
 - `tests/` – contains the fixtures, unit tests, API tests and TC01–TC20 coursework scenario.
 - `test_matrix.md` – shows which coursework requirements are covered by my tests.
 - `development-log.md` – records my progress, problems and fixes.
+- `kubernetes/` – contains the Deployment, Service, ConfigMap and PersistentVolumeClaim manifests.
 - `Dockerfile` – contains instructions for building the application image.
 - `.dockerignore` – excludes unnecessary and private files from the Docker build.
 - `.env.example` – provides an example of the required runtime configuration.
@@ -432,17 +439,114 @@ Successfully tested the deployed API using Swagger from my computer.
 
 ### Milestone 5 – Kubernetes
 
-Test category |	Version 1.0 |	Version 1.1
-Unit tests	| 8	| 8
-API integration tests |	40	| 47
-Total	| 48	| 55
+Deployed Piazza on GKE, verified persistence after Pod replacement, updated the application to version 1.1 and completed cloud cleanup.
+
+## Kubernetes deployment (GKE)
+
+I deployed Piazza to GKE following the Week 7 lab. I used one replica with the Recreate strategy and a 1 GiB PersistentVolumeClaim to store the SQLite database. The API was exposed through a LoadBalancer Service.
+
+### Deployment
+
+Run in Google Cloud Shell from the project directory:
+
+```bash
+gcloud services enable container.googleapis.com
+gcloud container clusters create piazza-cluster --zone europe-west2-a --num-nodes 1 --machine-type e2-medium
+gcloud container clusters get-credentials piazza-cluster --zone europe-west2-a
+```
+
+Generate the JWT secret:
+
+```bash
+JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+kubectl create secret generic piazza-secret --from-literal=JWT_SECRET="$JWT_SECRET"
+unset JWT_SECRET
+```
+
+Apply the Kubernetes configuration files and check the deployment:
+
+```bash
+kubectl apply -f kubernetes/
+kubectl rollout status deployment/piazza
+kubectl get services
+kubectl get pvc
+```
+
+Access the API via Swagger UI: http://EXTERNAL_IP/docs.
+
+### Testing persistence
+
+To test persistence, I created a post, deleted the running Pod
+
+and checked that I could still retrieve the same post from the database after Kubernetes created a replacement.
+
+```bash
+kubectl get pods
+kubectl delete pod POD_NAME
+kubectl rollout status deployment/piazza
+```
+
+### Updating the application
+
+For version 1.1, I added the version number to the health response and introduced functionality that allows users to delete their own posts.
+
+**Docker Hub image:** `kdalid01/piazza:1.1`
+
+**Registry digest:**
+
+```text
+sha256:d6190ad7dfa47665c66448a6f94fa642cd9acda02536ef20ad86e405fe4624a3
+```
+
+**Source commit:**
+
+```text
+fb76959891dd9062ce992554cca82ea036096b9f
+```
+
+I built and published version 1.1 on 30 November 2026. Before deploying it to Kubernetes, I tested the image in a temporary Docker container. The `/health` endpoint returned HTTP 200 OK and confirmed that version 1.1 was running.
+
+The deployment originally used version 1.0. I built and published version 1.1 using the same Docker build and push process, with the tag `1.1`. The version 1.1 registry digest can be checked with `docker pull kdalid01/piazza:1.1` followed by `docker image inspect kdalid01/piazza:1.1 --format '{{json .RepoDigests}}'`.
+
+I updated the deployment using:
+
+```bash
+kubectl set image deployment/piazza piazza=kdalid01/piazza:1.1
+kubectl rollout status deployment/piazza
+```
+
+The database and JWT secret were retained during the update. The ConfigMap supplies `DATABASE_PATH=/data/piazza.db`, and the Kubernetes Secret supplies `JWT_SECRET`.
+
+I checked the health response and retrieved the original post again to test whether the data survived the update.
+
+The deployment configuration now uses version 1.1. To repeat the update test, change the image to version 1.0 before the initial deployment.
+
+### Cleanup
+
+Remove the Kubernetes resources and then delete the cluster using the following commands. Only delete the PVC when the stored data is no longer needed.
+
+```bash
+kubectl delete service piazza-service
+kubectl delete deployment piazza
+kubectl delete pvc piazza-data
+kubectl delete configmap piazza-config
+kubectl delete secret piazza-secret
+gcloud container clusters delete piazza-cluster --zone europe-west2-a
+```
+
+Note: deleting the PVC can also delete the underlying persistent disk and stored database, depending on the volume reclaim policy.
+
+I completed the cloud cleanup and kept both Docker Hub image versions.
 
 ## Limitations
 
 The automated tests use temporary SQLite databases. I tested the Docker deployment separately on the GCP VM.
 
 The persistence test checks application restarts using the same database file, but does not test recovery from database or storage failure.
-Persistence through Pod replacement will be tested in Milestone 5.
+
+Persistence through Pod replacement and the application update was tested in Milestone 5. I did not separately test Docker container replacement on the VM.
+
+The GKE deployment uses one replica and the Recreate strategy because SQLite is file-based. This limits horizontal scaling and concurrent writes, and causes brief downtime during application updates.
 
 The VM deployment uses HTTP for learning purposes. A production deployment would require HTTPS to protect credentials and authentication tokens.
 
